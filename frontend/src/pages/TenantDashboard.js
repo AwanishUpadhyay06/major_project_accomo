@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { FaSearch, FaFilter, FaMapMarkerAlt, FaDollarSign, FaBed, FaWifi, FaSnowflake, FaCouch, FaUsers, FaCog, FaBell, FaQuestionCircle, FaTicketAlt, FaCommentDots, FaCalendarAlt, FaClipboardList, FaEye, FaHourglassHalf, FaCheckCircle, FaTimesCircle, FaEnvelope, FaPhone } from 'react-icons/fa';
+import { FaSearch, FaFilter, FaMapMarkerAlt, FaDollarSign, FaBed, FaWifi, FaSnowflake, FaCouch, FaUsers, FaCog, FaQuestionCircle, FaTicketAlt, FaCommentDots, FaCalendarAlt, FaClipboardList, FaEye, FaHourglassHalf, FaCheckCircle, FaTimesCircle, FaEnvelope, FaPhone } from 'react-icons/fa';
 import { useSocket } from '../contexts/SocketContext';
 import { useAuth } from '../contexts/AuthContext';
 import PropertyCard from '../components/PropertyCard';
@@ -13,10 +13,9 @@ const TenantDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [showFilters, setShowFilters] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const { socket, isConnected, notifications: liveNotifications = [], markNotificationRead } = useSocket();
+  const { socket, isConnected } = useSocket();
   const { user } = useAuth();
-  const [showNotifDropdown, setShowNotifDropdown] = useState(false);
-  const unreadCount = Array.isArray(liveNotifications) ? liveNotifications.filter(n => !n.read).length : 0;
+  
   
   // Booking management states
   const [showBookingsSection, setShowBookingsSection] = useState(false);
@@ -255,53 +254,8 @@ const TenantDashboard = () => {
                   Real-time Updates
                 </span>
                 
-                {/* Notifications Bell */}
+                {/* Actions */}
                 <div className="flex items-center gap-4">
-                  <div className="relative">
-                    <button
-                      onClick={() => setShowNotifDropdown((s) => !s)}
-                      className="p-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl transition-all duration-300 hover:scale-105 shadow-lg relative"
-                      title="Notifications"
-                      aria-label="Notifications"
-                    >
-                      <FaBell className="h-5 w-5" />
-                      {unreadCount > 0 && (
-                        <span className="absolute -top-1 -right-1 inline-flex items-center justify-center px-2 py-0.5 text-[10px] font-bold leading-none text-white bg-red-600 rounded-full">
-                          {unreadCount}
-                        </span>
-                      )}
-                    </button>
-                    {showNotifDropdown && (
-                      <div className="absolute right-0 mt-2 w-80 max-h-96 overflow-auto bg-white rounded-xl shadow-xl border border-gray-100 z-50">
-                        <div className="p-3 border-b font-semibold text-slate-800">Notifications</div>
-                        <div className="divide-y">
-                          {(liveNotifications || []).slice(0, 20).map((n) => (
-                            <div key={n._id} className={`p-3 ${n.read ? 'bg-white' : 'bg-blue-50'}`}>
-                              <div className="flex items-start justify-between">
-                                <div>
-                                  <div className="text-xs text-gray-500">{n.createdAt ? new Date(n.createdAt).toLocaleString() : ''}</div>
-                                  <div className="text-sm font-medium text-slate-900">{n.title || n.type}</div>
-                                  <div className="text-sm text-slate-700">{n.message}</div>
-                                </div>
-                                {!n.read && (
-                                  <button
-                                    className="text-xs text-blue-600 hover:underline ml-2"
-                                    onClick={() => markNotificationRead(n._id)}
-                                  >
-                                    Mark read
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                          {(liveNotifications || []).length === 0 && (
-                            <div className="p-4 text-center text-sm text-gray-500">No notifications</div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
                   {/* Bookings Button */}
                   <button
                     onClick={() => setShowBookingsSection(!showBookingsSection)}

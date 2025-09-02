@@ -2,11 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FaCalendarAlt, FaCheckCircle, FaTimesCircle } from 'react-icons/fa';
 import toast from 'react-hot-toast';
+import { useSocket } from '../contexts/SocketContext';
 
 const OwnerVisitRequests = () => {
   const [properties, setProperties] = useState([]);
   const [visitRequests, setVisitRequests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const { socket } = useSocket?.() || {};
 
   const fetchProperties = async () => {
     try {
@@ -49,6 +51,48 @@ const OwnerVisitRequests = () => {
     if (properties.length > 0) fetchVisitRequests();
     else setLoading(false);
   }, [properties]);
+
+  // Mark related notifications as read on page open
+  useEffect(() => {
+    const markVisitNotificationsRead = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        if (!token) return;
+        const res = await fetch('/api/notifications?unread=true&limit=100', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const items = Array.isArray(data?.items) ? data.items : [];
+        const toMark = items.filter((n) => n.type === 'visit_requested');
+        await Promise.all(toMark.map((n) => fetch(`/api/notifications/${n._id}/read`, {
+          method: 'PUT',
+          headers: { Authorization: `Bearer ${token}` }
+        })));
+      } catch (e) {
+        // silent fail
+      }
+    };
+    markVisitNotificationsRead();
+  }, []);
+
+  // Live updates via socket
+  useEffect(() => {
+    if (!socket) return;
+    const onVisitCreated = () => fetchVisitRequests();
+    const onBookingStatus = () => fetchVisitRequests();
+    const onNotification = () => fetchVisitRequests();
+
+    socket.on('visit:created', onVisitCreated);
+    socket.on('booking:status-updated', onBookingStatus);
+    socket.on('notification:new', onNotification);
+
+    return () => {
+      socket.off('visit:created', onVisitCreated);
+      socket.off('booking:status-updated', onBookingStatus);
+      socket.off('notification:new', onNotification);
+    };
+  }, [socket]);
 
   const respondToBooking = async (bookingId, status) => {
     try {

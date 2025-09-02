@@ -4,7 +4,7 @@ const { body, validationResult } = require('express-validator');
 const Booking = require('../models/Booking');
 const Property = require('../models/Property');
 const User = require('../models/User');
-// const Notification = require('../models/Notification'); // notifications removed
+const Notification = require('../models/Notification');
 const { auth, authorize } = require('../middleware/auth');
 
 // @route   POST /api/bookings/visit
@@ -122,6 +122,8 @@ router.post('/book', [
     const totalAmount = rentTotal + deposit;
 
     const ownerId = property.owner?._id || property.owner;
+    console.log('[Booking Creation] Property owner:', property.owner);
+    console.log('[Booking Creation] Resolved owner ID:', ownerId);
     const booking = await Booking.create({
       user: req.user.id,
       property: property._id,
@@ -134,6 +136,7 @@ router.post('/book', [
       paymentStatus: 'pending',
       status: 'pending'
     });
+    console.log('[Booking Creation] Created booking:', booking._id, 'for owner:', booking.owner);
 
     // Increment property analytics bookings count
     try {
@@ -187,6 +190,44 @@ router.get('/user/:userId', auth, async (req, res) => {
   }
 });
 
+// @route   GET /api/bookings/owner
+// @desc    Get all bookings for owner's properties
+// @access  Private (owner only)
+router.get('/owner', [auth, authorize('owner')], async (req, res) => {
+  try {
+    console.log('[Bookings API] User info:', { id: req.user.id, role: req.user.role });
+    console.log('[Bookings API] Fetching bookings for owner:', req.user.id);
+    
+    // First, let's check all bookings to see what's in the database
+    const allBookings = await Booking.find({}).populate('user', 'name').populate('property', 'title');
+    console.log('[Bookings API] All bookings in DB:', allBookings.map(b => ({ 
+      id: b._id, 
+      owner: b.owner, 
+      user: b.user?.name, 
+      property: b.property?.title 
+    })));
+    
+    const bookings = await Booking.find({ owner: req.user.id })
+      .populate('user', 'name email phone')
+      .populate('property', 'title images location')
+      .sort({ createdAt: -1 })
+      .limit(50);
+
+    console.log('[Bookings API] Found bookings for owner:', bookings.length);
+    console.log('[Bookings API] Booking details:', bookings.map(b => ({ 
+      id: b._id, 
+      owner: b.owner, 
+      status: b.status,
+      user: b.user?.name 
+    })));
+    
+    res.json(bookings);
+  } catch (error) {
+    console.error('Error fetching owner bookings:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // @route   GET /api/bookings/property/:propertyId
 // @desc    Get bookings for a property
 // @access  Private (owner only)
@@ -228,7 +269,7 @@ router.put('/:id/status', [
     const { id } = req.params;
     const { status } = req.body;
 
-    const booking = await Booking.findById(id).populate('property');
+    const booking = await Booking.findById(id).populate(['property', 'user']);
     if (!booking) {
       return res.status(404).json({ message: 'Booking not found' });
     }
@@ -240,6 +281,40 @@ router.put('/:id/status', [
 
     booking.status = status;
     await booking.save();
+
+    // Notify tenant about the status update
+    try {
+      const io = req.app.get('io');
+      const tenantId = booking.user?._id || booking.user;
+      if (tenantId) {
+        // Create a notification document
+        const type = booking.bookingType === 'visit' ? 'visit_responded' : 'general';
+        const title = booking.bookingType === 'visit' ? 'Visit request updated' : 'Booking status updated';
+        const message = booking.bookingType === 'visit'
+          ? `Your visit request for ${booking.property?.title || 'the property'} is ${status}`
+          : `Your booking for ${booking.property?.title || 'the property'} is ${status}`;
+        const notification = await Notification.create({
+          user: tenantId,
+          actor: req.user.id,
+          type,
+          title,
+          message,
+          entity: { id: booking._id, model: 'Booking' },
+          priority: 'normal'
+        });
+
+        if (io) {
+          io.to(`user:${tenantId.toString()}`).emit('notification:new', notification);
+          io.to(`user:${tenantId.toString()}`).emit('booking:status-updated', {
+            bookingId: booking._id,
+            status: booking.status,
+            bookingType: booking.bookingType
+          });
+        }
+      }
+    } catch (notifyErr) {
+      console.warn('Failed to send booking status notification:', notifyErr.message);
+    }
 
     res.json({
       message: 'Booking status updated successfully',

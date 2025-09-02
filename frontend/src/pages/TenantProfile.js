@@ -20,6 +20,13 @@ const TenantProfile = () => {
   const [editMode, setEditMode] = useState(false);
   const [formData, setFormData] = useState({});
   const [replyInputs, setReplyInputs] = useState({});
+  const [verificationState, setVerificationState] = useState({
+    emailVerified: false,
+    mobileVerified: false,
+    idUploaded: false,
+    selfieUploaded: false,
+  });
+  const [otpInputs, setOtpInputs] = useState({ email: '', mobile: '' });
 
   useEffect(() => {
     fetchProfileData();
@@ -349,6 +356,132 @@ const TenantProfile = () => {
     </div>
   );
 
+  const renderVerification = () => {
+    const level = (() => {
+      const { emailVerified, mobileVerified, idUploaded, selfieUploaded } = verificationState;
+      if (emailVerified && mobileVerified && idUploaded && selfieUploaded) return 'Trusted Tenant (preview)';
+      if (idUploaded && selfieUploaded) return 'Identity Verified (preview)';
+      if (emailVerified && mobileVerified) return 'Basic Verified (preview)';
+      return 'Unverified';
+    })();
+
+    const sendEmailOtp = async () => {
+      toast('Email OTP flow not wired yet');
+    };
+    const verifyEmailOtp = async () => {
+      if (!otpInputs.email) return toast.error('Enter email OTP');
+      // Demo: mark as verified locally
+      setVerificationState((s) => ({ ...s, emailVerified: true }));
+      setOtpInputs((s) => ({ ...s, email: '' }));
+      toast.success('Email verified (demo)');
+    };
+    const sendMobileOtp = async () => {
+      toast('Mobile OTP flow not wired yet');
+    };
+    const verifyMobileOtp = async () => {
+      if (!otpInputs.mobile) return toast.error('Enter mobile OTP');
+      setVerificationState((s) => ({ ...s, mobileVerified: true }));
+      setOtpInputs((s) => ({ ...s, mobile: '' }));
+      toast.success('Mobile verified (demo)');
+    };
+
+    const onSelectId = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const ok = /pdf|png|jpg|jpeg$/i.test(file.name) && file.size <= 5 * 1024 * 1024;
+      if (!ok) return toast.error('ID must be PDF/JPG/PNG <= 5MB');
+      setVerificationState((s) => ({ ...s, idUploaded: true }));
+      toast.success('ID selected (demo)');
+    };
+    const onSelectSelfie = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const ok = /png|jpg|jpeg$/i.test(file.name) && file.size <= 3 * 1024 * 1024;
+      if (!ok) return toast.error('Selfie must be JPG/PNG <= 3MB');
+      setVerificationState((s) => ({ ...s, selfieUploaded: true }));
+      toast.success('Selfie selected (demo)');
+    };
+
+    return (
+      <div className="p-6">
+        <div className="mb-6">
+          <h2 className="text-2xl font-bold text-gray-900">Verification</h2>
+          <p className="text-sm text-gray-600 mt-1">Status: <span className="font-medium">{level}</span></p>
+          <div className="mt-2 flex items-center space-x-2">
+            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+              verificationState.emailVerified && verificationState.mobileVerified ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+            }`}>
+              Basic
+            </span>
+            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+              verificationState.idUploaded && verificationState.selfieUploaded ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-800'
+            }`}>
+              Identity
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="border rounded-lg p-4">
+            <h3 className="font-semibold text-gray-900">Email Verification</h3>
+            <p className="text-sm text-gray-600 mb-3">OTP expires in 5 minutes</p>
+            <div className="flex items-center space-x-2">
+              <button onClick={sendEmailOtp} className="px-3 py-2 bg-gray-100 rounded hover:bg-gray-200 text-sm">Send OTP</button>
+              <input
+                type="text"
+                placeholder="Enter OTP"
+                value={otpInputs.email}
+                onChange={(e) => setOtpInputs((s) => ({ ...s, email: e.target.value }))}
+                className="flex-1 px-3 py-2 border rounded"
+              />
+              <button onClick={verifyEmailOtp} className="px-3 py-2 bg-indigo-600 text-white rounded text-sm">Verify</button>
+            </div>
+            {verificationState.emailVerified && <p className="mt-2 text-green-700 text-sm">Email verified</p>}
+          </div>
+
+          <div className="border rounded-lg p-4">
+            <h3 className="font-semibold text-gray-900">Mobile Verification</h3>
+            <p className="text-sm text-gray-600 mb-3">OTP expires in 5 minutes</p>
+            <div className="flex items-center space-x-2">
+              <button onClick={sendMobileOtp} className="px-3 py-2 bg-gray-100 rounded hover:bg-gray-200 text-sm">Send OTP</button>
+              <input
+                type="text"
+                placeholder="Enter OTP"
+                value={otpInputs.mobile}
+                onChange={(e) => setOtpInputs((s) => ({ ...s, mobile: e.target.value }))}
+                className="flex-1 px-3 py-2 border rounded"
+              />
+              <button onClick={verifyMobileOtp} className="px-3 py-2 bg-indigo-600 text-white rounded text-sm">Verify</button>
+            </div>
+            {verificationState.mobileVerified && <p className="mt-2 text-green-700 text-sm">Mobile verified</p>}
+          </div>
+
+          <div className="border rounded-lg p-4">
+            <h3 className="font-semibold text-gray-900">Upload ID Document</h3>
+            <p className="text-sm text-gray-600 mb-3">PDF/JPG/PNG up to 5MB</p>
+            <label className="inline-flex items-center space-x-2 px-3 py-2 bg-indigo-600 text-white rounded cursor-pointer w-max">
+              <FaUpload className="h-4 w-4" />
+              <span>Select ID</span>
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={onSelectId} className="hidden" />
+            </label>
+            {verificationState.idUploaded && <p className="mt-2 text-green-700 text-sm">ID selected</p>}
+          </div>
+
+          <div className="border rounded-lg p-4">
+            <h3 className="font-semibold text-gray-900">Upload Selfie</h3>
+            <p className="text-sm text-gray-600 mb-3">JPG/PNG up to 3MB</p>
+            <label className="inline-flex items-center space-x-2 px-3 py-2 bg-indigo-600 text-white rounded cursor-pointer w-max">
+              <FaUpload className="h-4 w-4" />
+              <span>Select Selfie</span>
+              <input type="file" accept=".jpg,.jpeg,.png" onChange={onSelectSelfie} className="hidden" />
+            </label>
+            {verificationState.selfieUploaded && <p className="mt-2 text-green-700 text-sm">Selfie selected</p>}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const renderEnquiries = () => (
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
@@ -655,6 +788,8 @@ const TenantProfile = () => {
         return renderFavorites();
       case 'documents':
         return renderDocuments();
+      case 'verification':
+        return renderVerification();
       case 'enquiries':
         return renderEnquiries();
       case 'notifications':

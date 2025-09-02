@@ -64,6 +64,43 @@ const userSchema = new mongoose.Schema({
       default: Date.now
     }
   }],
+  // Tenant verification (OTP + KYC)
+  tenantVerification: {
+    status: {
+      type: String,
+      enum: ['unverified', 'basic', 'identity', 'trusted'],
+      default: 'unverified'
+    },
+    email: {
+      verified: { type: Boolean, default: false },
+      otpHash: { type: String },
+      otpExpiresAt: { type: Date }
+    },
+    mobile: {
+      verified: { type: Boolean, default: false },
+      otpHash: { type: String },
+      otpExpiresAt: { type: Date }
+    },
+    kyc: {
+      idDoc: {
+        filename: String,
+        originalName: String,
+        path: String,
+        mimetype: String,
+        size: Number,
+        uploadedAt: { type: Date }
+      },
+      selfie: {
+        filename: String,
+        originalName: String,
+        path: String,
+        mimetype: String,
+        size: Number,
+        uploadedAt: { type: Date }
+      }
+    },
+    updatedAt: { type: Date, default: Date.now }
+  },
   // Owner-specific fields
   businessName: {
     type: String,
@@ -94,6 +131,35 @@ const userSchema = new mongoose.Schema({
       default: Date.now
     }
   }],
+  // Owner verification
+  verification: {
+    status: {
+      type: String,
+      enum: ['pending', 'verified', 'rejected'],
+      default: 'pending'
+    },
+    reason: String,
+    ownershipDoc: {
+      filename: String,
+      originalName: String,
+      path: String,
+      mimetype: String,
+      size: Number,
+      uploadedAt: { type: Date }
+    },
+    idDoc: {
+      filename: String,
+      originalName: String,
+      path: String,
+      mimetype: String,
+      size: Number,
+      uploadedAt: { type: Date }
+    },
+    updatedAt: {
+      type: Date,
+      default: Date.now
+    }
+  },
   // Notification preferences
   notificationPreferences: {
     email: {

@@ -1,7 +1,8 @@
 import React from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Container, Box, Typography, Button } from '@mui/material';
-import ChatContainer from '../../components/support/chat/ChatContainer';
+// Removed SupportRequestBox
+import SimpleSupportChat from '../../components/support/chat/SimpleSupportChat';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 
@@ -42,18 +43,9 @@ const ChatPage = () => {
             </Typography>
           </Box>
 
-          <Box sx={{
-            backgroundColor: 'background.paper',
-            borderRadius: 2,
-            boxShadow: 1,
-            overflow: 'hidden',
-            height: 'calc(100vh - 200px)',
-            minHeight: '600px',
-            display: 'flex',
-            flexDirection: 'column'
-          }}>
-            <ChatContainer />
-          </Box>
+          {/* Request composer removed as per requirement */}
+
+          <SimpleSupportChat />
 
           <Box sx={{
             mt: 4,

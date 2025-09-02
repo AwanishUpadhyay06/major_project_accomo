@@ -289,6 +289,18 @@ const PropertyDetails = () => {
   const handleSendEnquiry = async (e) => {
     e.preventDefault();
     try {
+      // Basic client-side validation to match backend rules
+      const subject = (enquiryData.subject || '').trim();
+      const message = (enquiryData.message || '').trim();
+      if (subject.length < 5) {
+        toast.error('Subject must be at least 5 characters');
+        return;
+      }
+      if (message.length < 20) {
+        toast.error('Message must be at least 20 characters');
+        return;
+      }
+
       const token = localStorage.getItem('token');
       const response = await fetch('/api/enquiries', {
         method: 'POST',
@@ -298,8 +310,8 @@ const PropertyDetails = () => {
         },
         body: JSON.stringify({
           property: id,
-          subject: enquiryData.subject,
-          message: enquiryData.message
+          subject,
+          message
         })
       });
       
@@ -308,8 +320,14 @@ const PropertyDetails = () => {
         setShowEnquiryModal(false);
         setEnquiryData({ subject: '', message: '' });
       } else {
-        const error = await response.json();
-        toast.error(error.message || 'Failed to send enquiry');
+        const error = await response.json().catch(() => ({}));
+        // Show first validation error if present, else fallback message
+        if (Array.isArray(error.errors) && error.errors.length > 0) {
+          const first = error.errors[0];
+          toast.error(first.msg || first.message || 'Failed to send enquiry');
+        } else {
+          toast.error(error.message || 'Failed to send enquiry');
+        }
       }
     } catch (error) {
       console.error('Error sending enquiry:', error);

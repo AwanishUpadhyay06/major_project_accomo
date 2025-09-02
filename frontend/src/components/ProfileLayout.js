@@ -6,6 +6,7 @@ const ProfileLayout = ({ children, activeTab, onTabChange }) => {
   const { user } = useAuth();
   const [profileData, setProfileData] = useState(null);
   const [loading, setLoading] = useState(true);
+  
 
   useEffect(() => {
     fetchProfileData();
@@ -37,6 +38,7 @@ const ProfileLayout = ({ children, activeTab, onTabChange }) => {
     { id: 'enquiries', label: 'My Enquiries', icon: FaEnvelope },
     { id: 'reviews', label: 'My Reviews', icon: FaStar },
     { id: 'documents', label: 'My Documents', icon: FaFileAlt },
+    { id: 'verification', label: 'Verification', icon: FaClipboardList },
     { id: 'payments', label: 'Payments', icon: FaCreditCard },
     { id: 'agreements', label: 'Rental Agreements', icon: FaHandshake },
     // Removed: My Activity, My Bookings, Notifications, Settings
@@ -44,10 +46,9 @@ const ProfileLayout = ({ children, activeTab, onTabChange }) => {
 
   const ownerTabs = [
     { id: 'info', label: 'Basic Info', icon: FaUser },
-    { id: 'listings', label: 'My Listings', icon: FaHome },
-    { id: 'bookings', label: 'Booking & Leads', icon: FaCalendarAlt },
     { id: 'tenants', label: 'Tenant Info', icon: FaUsers },
     { id: 'messaging', label: 'Messaging', icon: FaEnvelope },
+    { id: 'verification', label: 'Property Verification', icon: FaClipboardList },
     { id: 'analytics', label: 'Analytics', icon: FaChartBar },
     { id: 'payments', label: 'Payments', icon: FaCreditCard },
     { id: 'agreements', label: 'Rental Agreements', icon: FaHandshake },

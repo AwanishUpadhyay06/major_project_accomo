@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { FaPlus, FaEdit, FaTrash, FaEye, FaStar, FaUsers, FaMapMarkerAlt, FaRupeeSign, FaBed, FaBath, FaRulerCombined, FaWifi, FaSnowflake, FaCouch, FaBell, FaChartBar, FaToggleOn, FaToggleOff, FaCalendarAlt, FaComments, FaFileContract, FaCheckCircle, FaTimesCircle, FaClock, FaHeart, FaEnvelope, FaHome, FaCog } from 'react-icons/fa';
+import { FaPlus, FaEdit, FaTrash, FaEye, FaStar, FaUsers, FaMapMarkerAlt, FaRupeeSign, FaBed, FaBath, FaRulerCombined, FaWifi, FaSnowflake, FaCouch, FaChartBar, FaToggleOn, FaToggleOff, FaCalendarAlt, FaComments, FaFileContract, FaCheckCircle, FaTimesCircle, FaClock, FaHeart, FaEnvelope, FaHome, FaCog } from 'react-icons/fa';
 import { useAuth } from '../contexts/AuthContext';
 import Settings from '../components/Settings';
 import toast from 'react-hot-toast';
@@ -34,8 +34,7 @@ const OwnerDashboard = () => {
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
   const { user } = useAuth();
-  const { socket, notifications: liveNotifications = [], markNotificationRead } = useSocket();
-  const unreadCount = Array.isArray(liveNotifications) ? liveNotifications.filter(n => !n.read).length : 0;
+  const { socket, notifications: liveNotifications = [] } = useSocket();
 
   // --- Edit Modal State and Handlers ---
   const [showEditModal, setShowEditModal] = useState(false);
@@ -46,30 +45,107 @@ const OwnerDashboard = () => {
   // --- Enhanced Dashboard State ---
   const [dashboardSummary, setDashboardSummary] = useState(null);
   const [selectedProperty, setSelectedProperty] = useState(null);
-  const [propertyAnalytics, setPropertyAnalytics] = useState(null);
   const [interestedUsers, setInterestedUsers] = useState([]);
   const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
   const [ownerEnquiries, setOwnerEnquiries] = useState([]);
   const [replyInputs, setReplyInputs] = useState({});
-  const [showNotifDropdown, setShowNotifDropdown] = useState(false);
+  const [propertyAnalytics, setPropertyAnalytics] = useState(null);
+  const [enquiryUnread, setEnquiryUnread] = useState(0);
+  const [visitUnread, setVisitUnread] = useState(0);
+  const [ownerBookings, setOwnerBookings] = useState([]);
+  const [bookingUnread, setBookingUnread] = useState(0);
+  const [showTenantInfoModal, setShowTenantInfoModal] = useState(false);
+  const [selectedTenantBookings, setSelectedTenantBookings] = useState([]);
 
   // Live socket updates for bookings
   useEffect(() => {
     try {
       if (!socket) return;
       const onBookingCreated = () => {
+        console.log('[OwnerDashboard] booking:created event received');
         if (selectedProperty) {
           fetchPropertyAnalytics(selectedProperty._id);
         } else {
           fetchProperties();
         }
+        fetchOwnerBookings();
       };
+      const onNotification = (n) => {
+        console.log('[OwnerDashboard] notification:new', n?.type);
+        if (!n || !n.type) return;
+        if (n.type === 'enquiry_created') setEnquiryUnread((c) => c + 1);
+        if (n.type === 'visit_requested') setVisitUnread((c) => c + 1);
+        if (n.type === 'booking_requested') {
+          setBookingUnread((c) => c + 1);
+          fetchOwnerBookings(); // Refresh bookings when notification received
+        }
+      };
+      const onEnquiryCreated = () => {
+        console.log('[OwnerDashboard] enquiry:created');
+        setEnquiryUnread((c) => c + 1);
+      };
+      const onVisitCreated = () => {
+        console.log('[OwnerDashboard] visit:created');
+        setVisitUnread((c) => c + 1);
+      };
+
       socket.on('booking:created', onBookingCreated);
-      return () => socket.off('booking:created', onBookingCreated);
+      socket.on('notification:new', onNotification);
+      socket.on('enquiry:created', onEnquiryCreated);
+      socket.on('visit:created', onVisitCreated);
+
+      return () => {
+        socket.off('booking:created', onBookingCreated);
+        socket.off('notification:new', onNotification);
+        socket.off('enquiry:created', onEnquiryCreated);
+        socket.off('visit:created', onVisitCreated);
+      };
     } catch {}
   }, [socket, selectedProperty]);
+
+  // Fetch unread counters from notifications API
+  useEffect(() => {
+    const fetchUnread = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        if (!token) return;
+        const res = await fetch('/api/notifications?unread=true&limit=100', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const items = Array.isArray(data?.items) ? data.items : [];
+        setEnquiryUnread(items.filter((n) => n.type === 'enquiry_created').length);
+        setVisitUnread(items.filter((n) => n.type === 'visit_requested').length);
+        setBookingUnread(items.filter((n) => n.type === 'booking_requested').length);
+      } catch {}
+    };
+
+    fetchUnread();
+
+    const onFocus = () => fetchUnread();
+    const onVisibility = () => { if (document.visibilityState === 'visible') fetchUnread(); };
+    const intervalId = setInterval(fetchUnread, 10000); // poll every 10s as a safety net
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+      clearInterval(intervalId);
+    };
+  }, []);
+
+  // Derive unread counters from live notifications in context as a fallback/real-time source
+  useEffect(() => {
+    try {
+      if (!Array.isArray(liveNotifications)) return;
+      setEnquiryUnread(liveNotifications.filter((n) => !n.read && n.type === 'enquiry_created').length);
+      setVisitUnread(liveNotifications.filter((n) => !n.read && n.type === 'visit_requested').length);
+      setBookingUnread(liveNotifications.filter((n) => !n.read && n.type === 'booking_requested').length);
+    } catch {}
+  }, [liveNotifications]);
 
   // Helper: currency formatting for hint display
   const formatCurrency = (v) => {
@@ -710,6 +786,7 @@ const OwnerDashboard = () => {
   useEffect(() => {
     fetchProperties();
     fetchDashboardSummary();
+    fetchOwnerBookings();
   }, []);
 
   // Fetch dashboard summary
@@ -742,6 +819,42 @@ const OwnerDashboard = () => {
     } catch (e) {
       console.warn('Failed to fetch owner enquiries', e);
     }
+  };
+
+  // Fetch owner bookings
+  const fetchOwnerBookings = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      console.log('[OwnerDashboard] Fetching owner bookings...');
+      console.log('[OwnerDashboard] Token exists:', !!token);
+      
+      const res = await fetch('/api/bookings/owner', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      console.log('[OwnerDashboard] Bookings API response status:', res.status);
+      
+      if (res.ok) {
+        const data = await res.json();
+        console.log('[OwnerDashboard] Raw API response:', data);
+        console.log('[OwnerDashboard] Is array?', Array.isArray(data));
+        console.log('[OwnerDashboard] Data length:', data?.length);
+        setOwnerBookings(Array.isArray(data) ? data : []);
+      } else {
+        const errorText = await res.text();
+        console.error('[OwnerDashboard] API Error:', res.status, errorText);
+      }
+    } catch (e) {
+      console.error('[OwnerDashboard] Network error:', e);
+    }
+  };
+
+  // Show tenant info modal with all their bookings
+  const showTenantInfo = (tenant) => {
+    const tenantBookings = ownerBookings.filter(booking => 
+      booking.user && booking.user._id === tenant._id
+    );
+    setSelectedTenantBookings(tenantBookings);
+    setShowTenantInfoModal(true);
   };
 
   // Reply to an enquiry
@@ -884,60 +997,48 @@ const OwnerDashboard = () => {
             </div>
 
             <div className="flex items-center">
+              {/* Bookings button (leftmost) */}
+              <button
+                onClick={() => setActiveTab('bookings')}
+                className="relative mr-3 inline-flex items-center px-4 py-3 rounded-xl bg-white/60 border border-white/30 hover:bg-white shadow text-indigo-700 font-medium"
+                aria-label="Bookings"
+              >
+                <FaFileContract className="mr-2" />
+                Bookings
+                {bookingUnread > 0 && (
+                  <span className="absolute -top-2 -right-2 inline-flex items-center justify-center min-w-[18px] h-[18px] px-[6px] text-[11px] font-bold leading-none text-white bg-red-600 rounded-full shadow">
+                    {bookingUnread}
+                  </span>
+                )}
+              </button>
               {/* Visit Requests button (left to Enquiries) */}
               <Link
                 to="/owner-visit-requests"
-                className="mr-3 inline-flex items-center px-4 py-3 rounded-xl bg-white/60 border border-white/30 hover:bg-white shadow text-indigo-700 font-medium"
+                className="relative mr-3 inline-flex items-center px-4 py-3 rounded-xl bg-white/60 border border-white/30 hover:bg-white shadow text-indigo-700 font-medium"
                 aria-label="Visit Requests"
               >
                 <FaCalendarAlt className="mr-2" />
                 Visit Requests
+                {visitUnread > 0 && (
+                  <span className="absolute -top-2 -right-2 inline-flex items-center justify-center min-w-[18px] h-[18px] px-[6px] text-[11px] font-bold leading-none text-white bg-red-600 rounded-full shadow">
+                    {visitUnread}
+                  </span>
+                )}
               </Link>
               {/* Enquiries button (left of notifications) */}
               <Link
                 to="/owner-enquiries"
-                className="mr-3 inline-flex items-center px-4 py-3 rounded-xl bg-white/60 border border-white/30 hover:bg-white shadow text-indigo-700 font-medium"
+                className="relative mr-3 inline-flex items-center px-4 py-3 rounded-xl bg-white/60 border border-white/30 hover:bg-white shadow text-indigo-700 font-medium"
                 aria-label="Enquiries"
               >
                 <FaEnvelope className="mr-2" />
                 Enquiries
-              </Link>
-              {/* Notifications Bell */}
-              <div className="relative mr-3">
-                <button
-                  onClick={() => setShowNotifDropdown((s) => !s)}
-                  className="relative p-3 rounded-xl bg-white/60 border border-white/30 hover:bg-white shadow"
-                  aria-label="Notifications"
-                >
-                  <FaBell className="text-indigo-600" />
-                  {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 inline-flex items-center justify-center px-2 py-0.5 text-[10px] font-bold leading-none text-white bg-red-600 rounded-full">
-                      {unreadCount}
-                    </span>
-                  )}
-                </button>
-                {showNotifDropdown && (
-                  <div className="absolute right-0 mt-2 w-80 max-h-96 overflow-auto bg-white rounded-xl shadow-xl border border-gray-100 z-50">
-                    <div className="p-3 border-b font-semibold text-slate-800">Notifications</div>
-                    <div className="divide-y">
-                      {(liveNotifications || []).slice(0, 20).map((n) => (
-                        <div key={n._id} className={`p-3 ${n.read ? 'bg-white' : 'bg-indigo-50'}`}>
-                          <div className="flex items-start justify-between">
-                            <div>
-                              <div className="text-xs text-gray-500">{n.createdAt ? new Date(n.createdAt).toLocaleString() : ''}</div>
-                              <div className="text-sm font-medium text-slate-900">{n.title || n.type}</div>
-                              <div className="text-sm text-slate-700">{n.message}</div>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                      {(liveNotifications || []).length === 0 && (
-                        <div className="p-4 text-center text-sm text-gray-500">No notifications</div>
-                      )}
-                    </div>
-                  </div>
+                {enquiryUnread > 0 && (
+                  <span className="absolute -top-2 -right-2 inline-flex items-center justify-center min-w-[18px] h-[18px] px-[6px] text-[11px] font-bold leading-none text-white bg-red-600 rounded-full shadow">
+                    {enquiryUnread}
+                  </span>
                 )}
-              </div>
+              </Link>
               <button
                 onClick={() => setShowAddForm(true)}
                 className="group flex items-center px-6 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl hover:from-indigo-700 hover:to-purple-700 transform hover:scale-105 transition-all duration-300 shadow-lg hover:shadow-xl font-semibold"
@@ -1024,10 +1125,89 @@ const OwnerDashboard = () => {
           </div>
         </div>
 
-        
-
-        {/* Modern Properties List */}
-        <div className="bg-white/70 backdrop-blur-sm rounded-2xl shadow-xl border border-white/20 overflow-hidden">
+        {/* Conditional Content Based on Active Tab */}
+        {activeTab === 'bookings' ? (
+          /* Bookings Section */
+          <div className="bg-white/70 backdrop-blur-sm rounded-2xl shadow-xl border border-white/20 overflow-hidden">
+            <div className="px-8 py-6 bg-gradient-to-r from-slate-50 to-blue-50 border-b border-white/20">
+              <div className="flex items-center justify-between">
+                <h2 className="text-2xl font-bold bg-gradient-to-r from-slate-700 to-slate-900 bg-clip-text text-transparent">Recent Bookings</h2>
+                <div className="text-sm text-slate-600 font-medium">
+                  {ownerBookings.length} {ownerBookings.length === 1 ? 'Booking' : 'Bookings'}
+                </div>
+              </div>
+            </div>
+            
+            {ownerBookings.length > 0 ? (
+              <div className="space-y-4 p-6">
+                <div className="text-sm text-gray-500 mb-2">Debug: {ownerBookings.length} bookings found</div>
+                {ownerBookings.map((booking) => (
+                  <div key={booking._id} className="bg-white/50 rounded-xl p-4 border border-white/30 hover:shadow-lg transition-all duration-200">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center space-x-3 mb-2">
+                          <h3 className="font-semibold text-gray-900">{booking.property?.title || 'Property'}</h3>
+                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                            booking.status === 'confirmed' ? 'bg-green-100 text-green-800' :
+                            booking.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
+                            booking.status === 'cancelled' ? 'bg-red-100 text-red-800' :
+                            'bg-gray-100 text-gray-800'
+                          }`}>
+                            {booking.status}
+                          </span>
+                        </div>
+                        <div className="text-sm text-gray-600 space-y-1">
+                          <p><strong>Tenant:</strong> {booking.user?.name || 'Unknown'}</p>
+                          <p><strong>Email:</strong> {booking.user?.email || 'N/A'}</p>
+                          <p><strong>Phone:</strong> {booking.user?.phone || 'N/A'}</p>
+                          <p><strong>Total Amount:</strong> ₹{booking.totalAmount?.toLocaleString() || 0}</p>
+                          <p><strong>Booking Date:</strong> {new Date(booking.createdAt).toLocaleDateString()}</p>
+                          {booking.moveInDate && (
+                            <p><strong>Move-in:</strong> {new Date(booking.moveInDate).toLocaleDateString()}</p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-col space-y-2">
+                        {booking.status === 'pending' && (
+                          <>
+                            <button
+                              onClick={() => respondToBooking(booking._id, 'confirmed')}
+                              className="px-3 py-1 bg-green-500 text-white rounded-lg text-xs hover:bg-green-600 transition-colors"
+                            >
+                              Accept
+                            </button>
+                            <button
+                              onClick={() => respondToBooking(booking._id, 'cancelled')}
+                              className="px-3 py-1 bg-red-500 text-white rounded-lg text-xs hover:bg-red-600 transition-colors"
+                            >
+                              Decline
+                            </button>
+                          </>
+                        )}
+                        {booking.user && (
+                          <button
+                            onClick={() => showTenantInfo(booking.user)}
+                            className="px-3 py-1 bg-indigo-500 text-white rounded-lg text-xs hover:bg-indigo-600 transition-colors"
+                          >
+                            View Tenant
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-16">
+                <FaFileContract className="mx-auto h-12 w-12 text-gray-400 mb-4" />
+                <h3 className="text-lg font-semibold text-gray-900 mb-2">No bookings yet</h3>
+                <p className="text-gray-600">Tenant bookings will appear here when they book your properties</p>
+              </div>
+            )}
+          </div>
+        ) : (
+          /* Properties List */
+          <div className="bg-white/70 backdrop-blur-sm rounded-2xl shadow-xl border border-white/20 overflow-hidden">
           <div className="px-8 py-6 bg-gradient-to-r from-slate-50 to-blue-50 border-b border-white/20">
             <div className="flex items-center justify-between">
               <h2 className="text-2xl font-bold bg-gradient-to-r from-slate-700 to-slate-900 bg-clip-text text-transparent">Your Properties</h2>
@@ -1257,6 +1437,7 @@ const OwnerDashboard = () => {
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Add Property Modal */}
@@ -2042,7 +2223,7 @@ const OwnerDashboard = () => {
       {/* Analytics Modal */}
       {showAnalyticsModal && selectedProperty && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[90vh] overflow-hidden">
             <div className="p-6 border-b border-gray-200">
               <div className="flex items-center justify-between">
                 <div>
@@ -2138,10 +2319,10 @@ const OwnerDashboard = () => {
                                 user.type === 'visit' ? 'bg-purple-100 text-purple-800' :
                                 'bg-green-100 text-green-800'
                               }`}>
-                                {user.type === 'favorite' && <FaHeart className="mr-1 h-3 w-3" />}
-                                {user.type === 'enquiry' && <FaEnvelope className="mr-1 h-3 w-3" />}
-                                {user.type === 'visit' && <FaCalendarAlt className="mr-1 h-3 w-3" />}
-                                {user.type === 'booking' && <FaHome className="mr-1 h-3 w-3" />}
+                                {user.type === 'favorite' && <FaHeart className="mr-1" />}
+                                {user.type === 'enquiry' && <FaEnvelope className="mr-1" />}
+                                {user.type === 'visit' && <FaCalendarAlt className="mr-1" />}
+                                {user.type === 'booking' && <FaHome className="mr-1" />}
                                 {user.type.charAt(0).toUpperCase() + user.type.slice(1)}
                               </div>
                               <p className="text-xs text-gray-500 mt-1">
@@ -2156,14 +2337,14 @@ const OwnerDashboard = () => {
                                   onClick={() => respondToBooking(user.bookingId || user._id, 'confirmed')}
                                   className="flex items-center px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors text-sm"
                                 >
-                                  <FaCheckCircle className="mr-1 h-3 w-3" />
+                                  <FaCheckCircle className="mr-1" />
                                   Accept
                                 </button>
                                 <button
                                   onClick={() => respondToBooking(user.bookingId || user._id, 'rejected')}
                                   className="flex items-center px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors text-sm"
                                 >
-                                  <FaTimesCircle className="mr-1 h-3 w-3" />
+                                  <FaTimesCircle className="mr-1" />
                                   Reject
                                 </button>
                               </div>
@@ -2186,7 +2367,7 @@ const OwnerDashboard = () => {
                             
                             {/* Chat Button */}
                             <button className="flex items-center px-3 py-1 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 transition-colors text-sm">
-                              <FaComments className="mr-1 h-3 w-3" />
+                              <FaComments className="mr-1" />
                               Chat
                             </button>
                           </div>
@@ -2213,9 +2394,9 @@ const OwnerDashboard = () => {
                       </div>
                     ))
                   ) : (
-                    <div className="p-12 text-center text-gray-500">
-                      <FaUsers className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                      <p className="text-lg">No interested users yet</p>
+                    <div className="text-center py-8">
+                      <FaUsers className="mx-auto h-12 w-12 text-gray-400 mb-4" />
+                      <p className="text-gray-600">No interested users yet</p>
                       <p className="text-sm">Users who favorite, enquire, or book visits will appear here</p>
                     </div>
                   )}

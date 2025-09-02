@@ -8,7 +8,7 @@ const OwnerEnquiries = () => {
   const [enquiries, setEnquiries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [replyInputs, setReplyInputs] = useState({});
-  const { socket, notifications: liveNotifications = [] } = useSocket?.() || {};
+  const { socket, notifications: liveNotifications = [], refreshNotifications } = useSocket?.() || {};
 
   const fetchOwnerEnquiries = async () => {
     try {
@@ -29,6 +29,34 @@ const OwnerEnquiries = () => {
 
   useEffect(() => {
     fetchOwnerEnquiries();
+  }, []);
+
+  // Mark related notifications as read on page open
+  useEffect(() => {
+    const markEnquiryNotificationsRead = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        if (!token) return;
+        const res = await fetch('/api/notifications?unread=true&limit=100', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const items = Array.isArray(data?.items) ? data.items : [];
+        const toMark = items.filter((n) => n.type === 'enquiry_created');
+        await Promise.all(toMark.map((n) => fetch(`/api/notifications/${n._id}/read`, {
+          method: 'PUT',
+          headers: { Authorization: `Bearer ${token}` }
+        })));
+        // Refresh context notifications so dashboard badges update instantly
+        if (typeof refreshNotifications === 'function') {
+          refreshNotifications();
+        }
+      } catch (e) {
+        // silent fail
+      }
+    };
+    markEnquiryNotificationsRead();
   }, []);
 
   // Optional: live refresh when enquiry or notifications relevant events arrive

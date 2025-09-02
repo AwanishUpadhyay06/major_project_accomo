@@ -89,11 +89,11 @@ const ExpertDetailPage = () => {
       }
     ],
     image: 'https://randomuser.me/api/portraits/women/44.jpg',
-    rate: '$150/hr',
+    rate: '₹12,000/hr',
     sessionTypes: [
-      { type: 'Video Call', price: 150, duration: '60 min' },
-      { type: 'Phone Call', price: 120, duration: '45 min' },
-      { type: 'In-Person', price: 200, duration: '60 min' }
+      { type: 'Video Call', price: '₹12,000', duration: '60 min' },
+      { type: 'Phone Call', price: '₹9,600', duration: '45 min' },
+      { type: 'In-Person', price: '₹16,000', duration: '60 min' }
     ]
   };
 
@@ -108,16 +108,43 @@ const ExpertDetailPage = () => {
   };
 
   return (
-    <Box sx={{ p: 3 }}>
+    <Box sx={{ 
+      p: 3,
+      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      minHeight: '100vh'
+    }}>
       <Button 
         startIcon={<ArrowBack />} 
         onClick={() => navigate('/support/experts')}
-        sx={{ mb: 2 }}
+        sx={{ 
+          mb: 2,
+          background: 'rgba(255, 255, 255, 0.9)',
+          color: '#667eea',
+          fontWeight: 600,
+          borderRadius: 2,
+          px: 3,
+          py: 1,
+          backdropFilter: 'blur(10px)',
+          border: '1px solid rgba(255, 255, 255, 0.2)',
+          '&:hover': {
+            background: 'rgba(255, 255, 255, 1)',
+            transform: 'translateY(-2px)',
+            boxShadow: '0 4px 15px rgba(0, 0, 0, 0.1)'
+          }
+        }}
       >
         Back to Experts
       </Button>
 
-      <Paper elevation={0} sx={{ p: 3, mb: 3 }}>
+      <Paper elevation={0} sx={{ 
+        p: 3, 
+        mb: 3,
+        borderRadius: 3,
+        background: 'rgba(255, 255, 255, 0.95)',
+        backdropFilter: 'blur(10px)',
+        border: '1px solid rgba(255, 255, 255, 0.2)',
+        boxShadow: '0 20px 60px rgba(0, 0, 0, 0.15)'
+      }}>
         <Grid container spacing={3}>
           <Grid item xs={12} md={4}>
             <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
@@ -126,10 +153,31 @@ const ExpertDetailPage = () => {
                 alt={expert.name}
                 sx={{ width: 200, height: 200, mb: 2 }}
               />
-              <Typography variant="h5" component="h1" align="center" gutterBottom>
+              <Typography 
+                variant="h4" 
+                component="h1" 
+                align="center" 
+                gutterBottom
+                sx={{
+                  fontWeight: 700,
+                  background: 'linear-gradient(45deg, #667eea, #764ba2)',
+                  backgroundClip: 'text',
+                  WebkitBackgroundClip: 'text',
+                  color: 'transparent'
+                }}
+              >
                 {expert.name}
               </Typography>
-              <Typography variant="subtitle1" color="text.secondary" align="center" gutterBottom>
+              <Typography 
+                variant="h6" 
+                align="center" 
+                gutterBottom
+                sx={{
+                  color: '#667eea',
+                  fontWeight: 600,
+                  mb: 2
+                }}
+              >
                 {expert.title}
               </Typography>
               
@@ -148,10 +196,44 @@ const ExpertDetailPage = () => {
               </Box>
               
               <Box sx={{ display: 'flex', gap: 1, mb: 3 }}>
-                <Button variant="contained" startIcon={<VideoCall />} color="primary">
+                <Button 
+                  variant="contained" 
+                  startIcon={<VideoCall />}
+                  sx={{
+                    background: 'linear-gradient(45deg, #667eea, #764ba2)',
+                    borderRadius: 2,
+                    px: 3,
+                    py: 1,
+                    fontWeight: 600,
+                    textTransform: 'none',
+                    boxShadow: '0 4px 15px rgba(102, 126, 234, 0.4)',
+                    '&:hover': {
+                      background: 'linear-gradient(45deg, #5a6fd8, #6a4190)',
+                      transform: 'translateY(-2px)',
+                      boxShadow: '0 6px 20px rgba(102, 126, 234, 0.6)'
+                    }
+                  }}
+                >
                   Video Call
                 </Button>
-                <Button variant="outlined" startIcon={<Chat />}>
+                <Button 
+                  variant="outlined" 
+                  startIcon={<Chat />}
+                  sx={{
+                    borderColor: '#667eea',
+                    color: '#667eea',
+                    borderRadius: 2,
+                    px: 3,
+                    py: 1,
+                    fontWeight: 600,
+                    textTransform: 'none',
+                    '&:hover': {
+                      borderColor: '#5a6fd8',
+                      background: 'rgba(102, 126, 234, 0.1)',
+                      transform: 'translateY(-1px)'
+                    }
+                  }}
+                >
                   Message
                 </Button>
               </Box>
@@ -177,7 +259,24 @@ const ExpertDetailPage = () => {
             <Tabs 
               value={tabValue} 
               onChange={handleTabChange} 
-              sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}
+              sx={{ 
+                borderBottom: 1, 
+                borderColor: 'divider', 
+                mb: 3,
+                '& .MuiTab-root': {
+                  fontWeight: 600,
+                  textTransform: 'none',
+                  fontSize: '1rem',
+                  '&.Mui-selected': {
+                    color: '#667eea'
+                  }
+                },
+                '& .MuiTabs-indicator': {
+                  background: 'linear-gradient(45deg, #667eea, #764ba2)',
+                  height: 3,
+                  borderRadius: '3px 3px 0 0'
+                }
+              }}
             >
               <Tab label="About" value="about" />
               <Tab label="Availability" value="availability" />
@@ -193,7 +292,19 @@ const ExpertDetailPage = () => {
                 <Typography variant="h6" gutterBottom sx={{ mt: 4 }}>Specialties</Typography>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 3 }}>
                   {expert.specialties.map((specialty, index) => (
-                    <Chip key={index} label={specialty} color="primary" variant="outlined" />
+                    <Chip 
+                      key={index} 
+                      label={specialty} 
+                      sx={{
+                        background: 'linear-gradient(45deg, rgba(102, 126, 234, 0.1), rgba(118, 75, 162, 0.1))',
+                        border: '1px solid rgba(102, 126, 234, 0.3)',
+                        color: '#667eea',
+                        fontWeight: 500,
+                        '&:hover': {
+                          background: 'linear-gradient(45deg, rgba(102, 126, 234, 0.2), rgba(118, 75, 162, 0.2))'
+                        }
+                      }}
+                    />
                   ))}
                 </Box>
                 
@@ -246,6 +357,24 @@ const ExpertDetailPage = () => {
                           key={index}
                           variant={selectedDate === avail.date ? 'contained' : 'outlined'}
                           onClick={() => setSelectedDate(avail.date)}
+                          sx={{
+                            borderRadius: 2,
+                            px: 2,
+                            py: 1,
+                            fontWeight: 600,
+                            textTransform: 'none',
+                            ...(selectedDate === avail.date ? {
+                              background: 'linear-gradient(45deg, #667eea, #764ba2)',
+                              boxShadow: '0 4px 15px rgba(102, 126, 234, 0.4)'
+                            } : {
+                              borderColor: '#667eea',
+                              color: '#667eea',
+                              '&:hover': {
+                                borderColor: '#5a6fd8',
+                                background: 'rgba(102, 126, 234, 0.1)'
+                              }
+                            })
+                          }}
                         >
                           {new Date(avail.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
                         </Button>
@@ -263,6 +392,24 @@ const ExpertDetailPage = () => {
                                 key={index}
                                 variant={selectedTime === time ? 'contained' : 'outlined'}
                                 onClick={() => setSelectedTime(time)}
+                                sx={{
+                                  borderRadius: 2,
+                                  px: 2,
+                                  py: 1,
+                                  fontWeight: 600,
+                                  textTransform: 'none',
+                                  ...(selectedTime === time ? {
+                                    background: 'linear-gradient(45deg, #667eea, #764ba2)',
+                                    boxShadow: '0 4px 15px rgba(102, 126, 234, 0.4)'
+                                  } : {
+                                    borderColor: '#667eea',
+                                    color: '#667eea',
+                                    '&:hover': {
+                                      borderColor: '#5a6fd8',
+                                      background: 'rgba(102, 126, 234, 0.1)'
+                                    }
+                                  })
+                                }}
                               >
                                 {time}
                               </Button>
@@ -275,7 +422,25 @@ const ExpertDetailPage = () => {
                       variant="contained" 
                       fullWidth 
                       size="large" 
-                      sx={{ mt: 2 }}
+                      sx={{ 
+                        mt: 2,
+                        background: 'linear-gradient(45deg, #667eea, #764ba2)',
+                        borderRadius: 2,
+                        py: 1.5,
+                        fontWeight: 600,
+                        textTransform: 'none',
+                        fontSize: '1.1rem',
+                        boxShadow: '0 4px 15px rgba(102, 126, 234, 0.4)',
+                        '&:hover': {
+                          background: 'linear-gradient(45deg, #5a6fd8, #6a4190)',
+                          transform: 'translateY(-2px)',
+                          boxShadow: '0 6px 20px rgba(102, 126, 234, 0.6)'
+                        },
+                        '&:disabled': {
+                          background: 'rgba(0, 0, 0, 0.12)',
+                          color: 'rgba(0, 0, 0, 0.26)'
+                        }
+                      }}
                       disabled={!selectedDate || !selectedTime}
                       onClick={handleBookSession}
                     >

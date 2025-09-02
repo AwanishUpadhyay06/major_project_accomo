@@ -10,8 +10,10 @@ const Review = require('../models/Review');
 
 const multer = require('multer');
 const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
 
-// Configure multer for file uploads
+// Configure multer for file uploads (agreements)
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
     cb(null, 'uploads/agreements/');
@@ -21,6 +23,8 @@ const storage = multer.diskStorage({
     cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
   }
 });
+
+// (moved verification routes below helper definitions)
 
 const upload = multer({ 
   storage: storage,
@@ -38,6 +42,130 @@ const upload = multer({
   }
 });
 
+// ===== Verification Upload (secure) =====
+// Use memory storage to encrypt before persisting
+const verifyUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+  fileFilter: function (req, file, cb) {
+    const allowedTypes = /jpeg|jpg|png|pdf/;
+    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
+    const mimetype = allowedTypes.test(file.mimetype);
+    if (mimetype && extname) return cb(null, true);
+    cb(new Error('Invalid file type. Allowed: PDF, JPG, PNG'));
+  }
+});
+
+const ensureDir = (dir) => { if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true }); };
+
+function encryptAndSave(buffer, outPath) {
+  // NOTE: In production, manage the key securely (env/secret manager)
+  const key = crypto.createHash('sha256').update(process.env.FILE_ENC_KEY || 'dev-secret-key').digest();
+  const iv = crypto.randomBytes(16);
+  const cipher = crypto.createCipheriv('aes-256-cbc', key, iv);
+  const encrypted = Buffer.concat([cipher.update(buffer), cipher.final()]);
+  const payload = Buffer.concat([iv, encrypted]);
+  ensureDir(path.dirname(outPath));
+  fs.writeFileSync(outPath, payload);
+}
+
+async function updateVerificationStatus(userId) {
+  const user = await User.findById(userId).select('verification');
+  if (!user) return;
+  const hasOwnership = !!(user.verification && user.verification.ownershipDoc && user.verification.ownershipDoc.filename);
+  const hasId = !!(user.verification && user.verification.idDoc && user.verification.idDoc.filename);
+  let status = 'pending';
+  if (hasOwnership && hasId) status = 'verified';
+  await User.findByIdAndUpdate(userId, {
+    $set: { 'verification.status': status, 'verification.updatedAt': new Date() }
+  });
+}
+
+// ===== Verification Routes =====
+// Get verification status
+router.get('/verification', [auth, authorize('owner')], async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select('verification');
+    res.json(user.verification || { status: 'pending' });
+  } catch (error) {
+    console.error('Error fetching verification:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Upload ownership proof
+router.post('/verification/ownership', [auth, authorize('owner'), verifyUpload.single('file')], async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
+    const ext = path.extname(req.file.originalname).toLowerCase();
+    const filename = `ownership-${Date.now()}-${Math.round(Math.random()*1e9)}${ext}.enc`;
+    const outPath = path.join('uploads', 'verification', String(req.user._id), filename);
+    encryptAndSave(req.file.buffer, outPath);
+    const doc = {
+      filename,
+      originalName: req.file.originalname,
+      path: outPath,
+      mimetype: req.file.mimetype,
+      size: req.file.size,
+      uploadedAt: new Date()
+    };
+    await User.findByIdAndUpdate(req.user._id, {
+      $set: { 'verification.ownershipDoc': doc, 'verification.status': 'pending', 'verification.updatedAt': new Date(), 'verification.reason': undefined }
+    });
+    await updateVerificationStatus(req.user._id);
+    res.json({ message: 'Ownership document uploaded' });
+  } catch (error) {
+    console.error('Error uploading ownership proof:', error);
+    res.status(400).json({ message: 'Rejected – Please Reupload' });
+  }
+});
+
+// Upload ID proof
+router.post('/verification/id', [auth, authorize('owner'), verifyUpload.single('file')], async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
+    const ext = path.extname(req.file.originalname).toLowerCase();
+    const filename = `id-${Date.now()}-${Math.round(Math.random()*1e9)}${ext}.enc`;
+    const outPath = path.join('uploads', 'verification', String(req.user._id), filename);
+    encryptAndSave(req.file.buffer, outPath);
+    const doc = {
+      filename,
+      originalName: req.file.originalname,
+      path: outPath,
+      mimetype: req.file.mimetype,
+      size: req.file.size,
+      uploadedAt: new Date()
+    };
+    await User.findByIdAndUpdate(req.user._id, {
+      $set: { 'verification.idDoc': doc, 'verification.status': 'pending', 'verification.updatedAt': new Date(), 'verification.reason': undefined }
+    });
+    await updateVerificationStatus(req.user._id);
+    res.json({ message: 'ID document uploaded' });
+  } catch (error) {
+    console.error('Error uploading ID proof:', error);
+    res.status(400).json({ message: 'Rejected – Please Reupload' });
+  }
+});
+
+// Delete a verification document
+router.delete('/verification/:type', [auth, authorize('owner')], async (req, res) => {
+  try {
+    const { type } = req.params; // 'ownership' or 'id'
+    if (!['ownership', 'id'].includes(type)) return res.status(400).json({ message: 'Invalid type' });
+    const user = await User.findById(req.user._id).select('verification');
+    const doc = type === 'ownership' ? user.verification?.ownershipDoc : user.verification?.idDoc;
+    if (doc && doc.path && fs.existsSync(doc.path)) {
+      try { fs.unlinkSync(doc.path); } catch (e) { /* ignore */ }
+    }
+    const unset = type === 'ownership' ? { 'verification.ownershipDoc': 1 } : { 'verification.idDoc': 1 };
+    await User.updateOne({ _id: req.user._id }, { $unset: unset, $set: { 'verification.status': 'pending', 'verification.updatedAt': new Date() } });
+    await updateVerificationStatus(req.user._id);
+    res.json({ message: 'Document deleted' });
+  } catch (error) {
+    console.error('Error deleting verification document:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
 // Get owner profile info
 router.get('/info', [auth, authorize('owner')], async (req, res) => {
   try {

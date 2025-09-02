@@ -1,15 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import ProfileLayout from '../components/ProfileLayout';
-import { FaUser, FaEdit, FaSave, FaTimes, FaUpload, FaDownload, FaTrash, FaEye, FaCalendarAlt, FaHome, FaEnvelope, FaUsers, FaChartBar, FaCreditCard, FaHandshake, FaBell, FaCog, FaToggleOn, FaToggleOff, FaCheckCircle, FaTimesCircle, FaComments } from 'react-icons/fa';
+import { FaUser, FaEdit, FaSave, FaTimes, FaUpload, FaDownload, FaEye, FaCalendarAlt, FaHome, FaEnvelope, FaUsers, FaChartBar, FaCreditCard, FaHandshake, FaBell, FaCog, FaToggleOn, FaToggleOff } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 
 const OwnerProfile = () => {
   const [activeTab, setActiveTab] = useState('info');
   const [profileData, setProfileData] = useState(null);
-  const [listings, setListings] = useState([]);
-  const [bookingRequests, setBookingRequests] = useState([]);
-  const [visitRequests, setVisitRequests] = useState([]);
-  const [enquiries, setEnquiries] = useState([]);
   const [interestedTenants, setInterestedTenants] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [payments, setPayments] = useState([]);
@@ -18,9 +14,12 @@ const OwnerProfile = () => {
   const [loading, setLoading] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [formData, setFormData] = useState({});
+  const [verification, setVerification] = useState({ status: 'pending' });
+  const [uploading, setUploading] = useState({ ownership: false, id: false });
 
   useEffect(() => {
     fetchProfileData();
+    fetchVerification();
   }, []);
 
   useEffect(() => {
@@ -36,35 +35,7 @@ const OwnerProfile = () => {
     }
   };
 
-  // Function to delete property
-  const handleDeleteProperty = async (propertyId, propertyTitle) => {
-    if (!window.confirm(`Are you sure you want to delete "${propertyTitle}"?`)) {
-      return;
-    }
-
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`/api/properties/${propertyId}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-
-      if (response.ok) {
-        toast.success('Property deleted successfully');
-        // Refresh listings data
-        fetchTabData('listings');
-        // If analytics tab is active, refresh it too
-        if (activeTab === 'analytics') {
-          fetchTabData('analytics');
-        }
-      } else {
-        toast.error('Failed to delete property');
-      }
-    } catch (error) {
-      console.error('Error deleting property:', error);
-      toast.error('Failed to delete property');
-    }
-  };
+  // Listings section removed as per request
 
   const fetchProfileData = async () => {
     try {
@@ -84,6 +55,21 @@ const OwnerProfile = () => {
     }
   };
 
+  const fetchVerification = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch('/api/owner-profile/verification', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setVerification(data);
+      }
+    } catch (e) {
+      console.error('Error fetching verification:', e);
+    }
+  };
+
   const fetchTabData = async (tab) => {
     setLoading(true);
     try {
@@ -91,22 +77,6 @@ const OwnerProfile = () => {
       let endpoint = '';
       
       switch (tab) {
-        case 'listings':
-          endpoint = '/api/owner-profile/listings';
-          break;
-        case 'bookings':
-          // Fetch both booking and visit requests
-          const [bookingRes, visitRes, enquiryRes] = await Promise.all([
-            fetch('/api/owner-profile/booking-requests', { headers: { 'Authorization': `Bearer ${token}` } }),
-            fetch('/api/owner-profile/visit-requests', { headers: { 'Authorization': `Bearer ${token}` } }),
-            fetch('/api/owner-profile/enquiries', { headers: { 'Authorization': `Bearer ${token}` } })
-          ]);
-          
-          if (bookingRes.ok) setBookingRequests(await bookingRes.json());
-          if (visitRes.ok) setVisitRequests(await visitRes.json());
-          if (enquiryRes.ok) setEnquiries(await enquiryRes.json());
-          setLoading(false);
-          return;
         case 'tenants':
           endpoint = '/api/owner-profile/interested-tenants';
           break;
@@ -122,6 +92,10 @@ const OwnerProfile = () => {
         case 'notifications':
           endpoint = '/api/owner-profile/notifications';
           break;
+        case 'verification':
+          await fetchVerification();
+          setLoading(false);
+          return;
         default:
           setLoading(false);
           return;
@@ -135,9 +109,6 @@ const OwnerProfile = () => {
         const data = await response.json();
         
         switch (tab) {
-          case 'listings':
-            setListings(data);
-            break;
           case 'tenants':
             setInterestedTenants(data);
             break;
@@ -160,6 +131,62 @@ const OwnerProfile = () => {
       toast.error(`Failed to fetch ${tab} data`);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const onUpload = async (type, file) => {
+    if (!file) return;
+    // Client-side validation
+    const allowed = ['application/pdf', 'image/jpeg', 'image/png'];
+    if (!allowed.includes(file.type)) {
+      toast.error('Invalid file type. Allowed: PDF, JPG, PNG');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('File too large. Max 5MB');
+      return;
+    }
+    try {
+      setUploading((u) => ({ ...u, [type]: true }));
+      const token = localStorage.getItem('token');
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch(`/api/owner-profile/verification/${type}`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` },
+        body: form
+      });
+      if (res.ok) {
+        toast.success('Uploaded successfully');
+        await fetchVerification();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.message || 'Rejected – Please Reupload');
+      }
+    } catch (e) {
+      console.error('Upload error:', e);
+      toast.error('Upload failed');
+    } finally {
+      setUploading((u) => ({ ...u, [type]: false }));
+    }
+  };
+
+  const onDeleteDoc = async (type) => {
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch(`/api/owner-profile/verification/${type}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        toast.success('Deleted');
+        await fetchVerification();
+      } else {
+        toast.error('Delete failed');
+      }
+    } catch (e) {
+      console.error('Delete error:', e);
+      toast.error('Delete failed');
     }
   };
 
@@ -279,9 +306,16 @@ const OwnerProfile = () => {
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">Role</label>
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-            Property Owner
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+              Property Owner
+            </span>
+            {verification?.status === 'verified' && (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">
+                Verified Owner ✅
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -302,230 +336,82 @@ const OwnerProfile = () => {
     </div>
   );
 
-  const renderListings = () => (
+  
+  const renderVerification = () => (
     <div className="p-6">
-      <h2 className="text-2xl font-bold text-gray-900 mb-6">My Property Listings</h2>
-      {loading ? (
-        <div className="flex justify-center py-8">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
+      <div className="mb-6">
+        <h2 className="text-2xl font-bold text-gray-900">Property Verification</h2>
+        <p className="text-sm text-gray-600 mt-1">Upload required documents to verify your ownership.</p>
+        <div className="mt-3">
+          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+            verification?.status === 'verified' ? 'bg-green-100 text-green-800' :
+            verification?.status === 'rejected' ? 'bg-red-100 text-red-800' :
+            'bg-yellow-100 text-yellow-800'
+          }`}>
+            Status: {verification?.status || 'pending'}
+          </span>
+          {verification?.reason && (
+            <span className="ml-2 text-xs text-red-700">Reason: {verification.reason}</span>
+          )}
         </div>
-      ) : listings.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {listings.map((property) => (
-            <div key={property._id} className="border border-gray-200 rounded-lg overflow-hidden hover:shadow-lg transition-shadow">
-              {property.images?.[0] && (
-                <img
-                  src={property.images[0]}
-                  alt={property.title}
-                  className="w-full h-48 object-cover"
-                />
-              )}
-              <div className="p-4">
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="font-semibold text-gray-900">{property.title}</h3>
-                  <span className={`px-2 py-1 rounded text-xs font-medium ${
-                    property.isVisible 
-                      ? 'bg-green-100 text-green-800' 
-                      : 'bg-red-100 text-red-800'
-                  }`}>
-                    {property.isVisible ? 'Visible' : 'Hidden'}
-                  </span>
-                </div>
-                <p className="text-gray-600 text-sm mb-2">{property.location}</p>
-                <p className="text-lg font-bold text-indigo-600 mb-3">₹{property.rent?.toLocaleString()}/month</p>
-                
-                <div className="flex items-center justify-between text-sm text-gray-500 mb-3">
-                  <span>{property.analytics?.views || 0} views</span>
-                  <span>{property.analytics?.enquiries || 0} enquiries</span>
-                  <span>{property.analytics?.bookings || 0} bookings</span>
-                </div>
+      </div>
 
-                <div className="flex space-x-2">
-                  <button className="flex-1 flex items-center justify-center space-x-1 px-3 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 transition-colors">
-                    <FaEye className="h-4 w-4" />
-                    <span>View</span>
-                  </button>
-                  <button className="flex items-center justify-center px-3 py-2 bg-gray-100 text-gray-700 rounded hover:bg-gray-200 transition-colors">
-                    <FaEdit className="h-4 w-4" />
-                  </button>
-                  <button 
-                    onClick={() => handleDeleteProperty(property._id, property.title)}
-                    className="flex items-center justify-center px-3 py-2 bg-red-100 text-red-700 rounded hover:bg-red-200 transition-colors"
-                  >
-                    <FaTrash className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
+      <div className="bg-white border border-gray-200 rounded-xl p-5 mb-5">
+        <h3 className="text-lg font-semibold text-gray-900 mb-2">Step 1: Proof of Ownership</h3>
+        {verification?.ownershipDoc ? (
+          <div className="flex items-center justify-between">
+            <div className="text-sm text-gray-700">
+              <p className="font-medium">{verification.ownershipDoc.originalName}</p>
+              <p className="text-gray-500 text-xs">Uploaded: {new Date(verification.ownershipDoc.uploadedAt).toLocaleString()}</p>
             </div>
-          ))}
-        </div>
-      ) : (
-        <div className="text-center py-8 text-gray-500">
-          <FaHome className="h-12 w-12 mx-auto mb-4 opacity-50" />
-          <p>No properties listed yet</p>
-          <p className="text-sm">Add your first property to get started</p>
-        </div>
-      )}
+            <button
+              onClick={() => onDeleteDoc('ownership')}
+              disabled={uploading.ownership}
+              className="inline-flex items-center px-3 py-2 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-60"
+            >
+              <FaTimes className="h-4 w-4 mr-2" /> Remove
+            </button>
+          </div>
+        ) : (
+          <input
+            type="file"
+            accept=".pdf,image/jpeg,image/png"
+            onChange={(e) => e.target.files && onUpload('ownership', e.target.files[0])}
+            className="block w-full text-sm text-gray-700 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+          />
+        )}
+      </div>
+
+      <div className="bg-white border border-gray-200 rounded-xl p-5">
+        <h3 className="text-lg font-semibold text-gray-900 mb-2">Step 2: Government ID</h3>
+        {verification?.idDoc ? (
+          <div className="flex items-center justify-between">
+            <div className="text-sm text-gray-700">
+              <p className="font-medium">{verification.idDoc.originalName}</p>
+              <p className="text-gray-500 text-xs">Uploaded: {new Date(verification.idDoc.uploadedAt).toLocaleString()}</p>
+            </div>
+            <button
+              onClick={() => onDeleteDoc('id')}
+              disabled={uploading.id}
+              className="inline-flex items-center px-3 py-2 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-60"
+            >
+              <FaTimes className="h-4 w-4 mr-2" /> Remove
+            </button>
+          </div>
+        ) : (
+          <input
+            type="file"
+            accept=".pdf,image/jpeg,image/png"
+            onChange={(e) => e.target.files && onUpload('id', e.target.files[0])}
+            className="block w-full text-sm text-gray-700 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+          />
+        )}
+      </div>
+
+      <p className="mt-4 text-xs text-gray-500">Allowed file types: PDF, JPG, PNG. Maximum size: 5MB.</p>
     </div>
   );
-
-  const renderBookingsAndLeads = () => (
-    <div className="p-6">
-      <h2 className="text-2xl font-bold text-gray-900 mb-6">Bookings & Leads</h2>
-      
-      {loading ? (
-        <div className="flex justify-center py-8">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
-        </div>
-      ) : (
-        <div className="space-y-8">
-          {/* Booking Requests */}
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Booking Requests</h3>
-            {bookingRequests.length > 0 ? (
-              <div className="space-y-4">
-                {bookingRequests.map((booking) => (
-                  <div key={booking._id} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-4">
-                        <div className="w-12 h-12 bg-gradient-to-r from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-white font-bold">
-                          {booking.tenant?.name?.charAt(0) || 'T'}
-                        </div>
-                        <div>
-                          <h4 className="font-semibold text-gray-900">{booking.tenant?.name}</h4>
-                          <p className="text-gray-600">{booking.property?.title}</p>
-                          <p className="text-sm text-gray-500">
-                            Requested: {new Date(booking.createdAt).toLocaleDateString()}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        <span className={`px-2 py-1 rounded text-xs font-medium ${
-                          booking.status === 'confirmed' ? 'bg-green-100 text-green-800' :
-                          booking.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
-                          'bg-red-100 text-red-800'
-                        }`}>
-                          {booking.status}
-                        </span>
-                        {booking.status === 'pending' && (
-                          <>
-                            <button className="flex items-center space-x-1 px-3 py-1 bg-green-500 text-white rounded hover:bg-green-600 transition-colors">
-                              <FaCheckCircle className="h-4 w-4" />
-                              <span>Accept</span>
-                            </button>
-                            <button className="flex items-center space-x-1 px-3 py-1 bg-red-500 text-white rounded hover:bg-red-600 transition-colors">
-                              <FaTimesCircle className="h-4 w-4" />
-                              <span>Reject</span>
-                            </button>
-                          </>
-                        )}
-                        <button className="flex items-center space-x-1 px-3 py-1 bg-indigo-500 text-white rounded hover:bg-indigo-600 transition-colors">
-                          <FaComments className="h-4 w-4" />
-                          <span>Chat</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-gray-500 text-center py-4">No booking requests</p>
-            )}
-          </div>
-
-          {/* Visit Requests */}
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Visit Requests</h3>
-            {visitRequests.length > 0 ? (
-              <div className="space-y-4">
-                {visitRequests.map((visit) => (
-                  <div key={visit._id} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-4">
-                        <div className="w-12 h-12 bg-gradient-to-r from-purple-500 to-pink-600 rounded-full flex items-center justify-center text-white font-bold">
-                          {visit.tenant?.name?.charAt(0) || 'T'}
-                        </div>
-                        <div>
-                          <h4 className="font-semibold text-gray-900">{visit.tenant?.name}</h4>
-                          <p className="text-gray-600">{visit.property?.title}</p>
-                          <p className="text-sm text-gray-500">
-                            Visit: {new Date(visit.visitDate).toLocaleDateString()} at {visit.visitTimeSlot}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        <span className={`px-2 py-1 rounded text-xs font-medium ${
-                          visit.status === 'confirmed' ? 'bg-green-100 text-green-800' :
-                          visit.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
-                          'bg-red-100 text-red-800'
-                        }`}>
-                          {visit.status}
-                        </span>
-                        {visit.status === 'pending' && (
-                          <>
-                            <button className="flex items-center space-x-1 px-3 py-1 bg-green-500 text-white rounded hover:bg-green-600 transition-colors">
-                              <FaCheckCircle className="h-4 w-4" />
-                              <span>Accept</span>
-                            </button>
-                            <button className="flex items-center space-x-1 px-3 py-1 bg-red-500 text-white rounded hover:bg-red-600 transition-colors">
-                              <FaTimesCircle className="h-4 w-4" />
-                              <span>Reject</span>
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-gray-500 text-center py-4">No visit requests</p>
-            )}
-          </div>
-
-          {/* Enquiries */}
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">User Enquiries</h3>
-            {enquiries.length > 0 ? (
-              <div className="space-y-4">
-                {enquiries.map((enquiry) => (
-                  <div key={enquiry._id} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow">
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center space-x-3 mb-2">
-                          <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-full flex items-center justify-center text-white font-bold text-sm">
-                            {enquiry.user?.name?.charAt(0) || 'U'}
-                          </div>
-                          <div>
-                            <h4 className="font-semibold text-gray-900">{enquiry.user?.name}</h4>
-                            <p className="text-sm text-gray-600">{enquiry.property?.title}</p>
-                          </div>
-                        </div>
-                        <div className="ml-13">
-                          <p className="font-medium text-gray-900 mb-1">{enquiry.subject}</p>
-                          <p className="text-gray-600 text-sm mb-2">{enquiry.message}</p>
-                          <p className="text-xs text-gray-500">
-                            {new Date(enquiry.createdAt).toLocaleDateString()}
-                          </p>
-                        </div>
-                      </div>
-                      <button className="flex items-center space-x-1 px-3 py-1 bg-indigo-500 text-white rounded hover:bg-indigo-600 transition-colors">
-                        <FaEnvelope className="h-4 w-4" />
-                        <span>Reply</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-gray-500 text-center py-4">No enquiries</p>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-
+  
   const renderAnalytics = () => (
     <div className="p-6">
       <div className="flex justify-between items-center mb-6">
@@ -687,17 +573,16 @@ const OwnerProfile = () => {
       )}
     </div>
   );
+  
 
   const renderContent = () => {
     switch (activeTab) {
       case 'info':
         return renderBasicInfo();
-      case 'listings':
-        return renderListings();
-      case 'bookings':
-        return renderBookingsAndLeads();
       case 'analytics':
         return renderAnalytics();
+      case 'verification':
+        return renderVerification();
       default:
         return (
           <div className="p-6 text-center">

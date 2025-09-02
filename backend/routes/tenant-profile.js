@@ -11,6 +11,9 @@ const Notification = require('../models/Notification');
 
 const multer = require('multer');
 const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 
 // Configure multer for file uploads
 const storage = multer.diskStorage({
@@ -22,6 +25,58 @@ const storage = multer.diskStorage({
     cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
   }
 });
+
+// ===== Tenant Verification helpers =====
+// memory storage to encrypt before persist
+const verifyUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }, // default 5MB (ID)
+  fileFilter: function (req, file, cb) {
+    const allowed = /jpeg|jpg|png|pdf/;
+    const ok = allowed.test(path.extname(file.originalname).toLowerCase()) && allowed.test(file.mimetype);
+    if (!ok) return cb(new Error('Invalid file type'));
+    cb(null, true);
+  }
+});
+
+const selfieUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 3 * 1024 * 1024 }, // 3MB selfie
+  fileFilter: function (req, file, cb) {
+    const allowed = /jpeg|jpg|png/;
+    const ok = allowed.test(path.extname(file.originalname).toLowerCase()) && allowed.test(file.mimetype);
+    if (!ok) return cb(new Error('Invalid file type'));
+    cb(null, true);
+  }
+});
+
+function ensureDir(dir) { if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true }); }
+
+function encryptAndSave(buffer, outPath) {
+  const key = crypto.createHash('sha256').update(process.env.FILE_ENC_KEY || 'dev-secret-key').digest();
+  const iv = crypto.randomBytes(16);
+  const cipher = crypto.createCipheriv('aes-256-cbc', key, iv);
+  const encrypted = Buffer.concat([cipher.update(buffer), cipher.final()]);
+  const payload = Buffer.concat([iv, encrypted]);
+  ensureDir(path.dirname(outPath));
+  fs.writeFileSync(outPath, payload);
+}
+
+async function updateTenantVerificationStatus(userId) {
+  const user = await User.findById(userId).select('tenantVerification');
+  if (!user) return;
+  const tv = user.tenantVerification || {};
+  let status = 'unverified';
+  const basic = !!(tv.email?.verified && tv.mobile?.verified);
+  const identity = !!(tv.kyc?.idDoc?.filename && tv.kyc?.selfie?.filename);
+  if (identity) status = 'identity';
+  else if (basic) status = 'basic';
+  await User.updateOne({ _id: userId }, { $set: { 'tenantVerification.status': status, 'tenantVerification.updatedAt': new Date() } });
+}
+
+function generateOtp() {
+  return ('' + Math.floor(100000 + Math.random() * 900000));
+}
 
 const upload = multer({ 
   storage: storage,
